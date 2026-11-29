@@ -33,6 +33,7 @@
     font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 12px 16px;
     background: var(--cyan); color: var(--mer); cursor: pointer;
   }
+  button:disabled { opacity: .5; }
   button:focus-visible { outline: 3px solid var(--ecume); outline-offset: 2px; }
   #stop { background: var(--alerte); color: #fff; font-size: 1.1rem; padding: 16px; }
   .zone { flex: 1; display: grid; grid-template-columns: 110px 1fr; gap: 16px; min-height: 0; }
@@ -93,13 +94,15 @@
   const UART_RX      = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; // écriture vers le micro:bit
 
   const $ = id => document.getElementById(id);
-  const etat = $("etat"), msg = $("msg");
+  const etat = $("etat"), msg = $("msg"), btn = $("connexion");
   let device = null, rx = null;
   let vitesse = 0;     // -100 (arrière) .. 100 (avant)
   let direction = 0;   // -100 (gauche) .. 100 (droite)
   let envoiEnCours = false;
+  let connexionEnCours = false;
 
   const limite = (x, a, b) => Math.max(a, Math.min(b, x));
+  const pause = ms => new Promise(r => setTimeout(r, ms));
 
   /* ---------- Contrôles tactiles ---------- */
   function creerControle(piste, poignee, axe, onChange, auRelachement) {
@@ -155,41 +158,110 @@
   /* ---------- Bluetooth ---------- */
   function setEtat(texte, ok) { etat.textContent = texte; etat.classList.toggle("connecte", !!ok); }
 
+  function estConnecte() { return !!(device && device.gatt && device.gatt.connected && rx); }
+
+  function auDeconnexion() {
+    rx = null;
+    setEtat("Déconnecté", false);
+    btn.textContent = "Connecter";
+  }
+
+  // Traduit les erreurs en message compréhensible
+  function expliquer(err) {
+    const nom = err && err.name ? err.name : "";
+    const texte = err && err.message ? err.message : String(err);
+    if (nom === "NotFoundError" && /cancel|chosen|selected/i.test(texte)) {
+      return "Aucune carte choisie. Appuyez sur Connecter et sélectionnez « BBC micro:bit [...] » dans la liste.";
+    }
+    if (nom === "NotFoundError") {
+      return "Service UART introuvable sur la carte. Vérifiez que le programme est bien chargé sur le micro:bit et que « No Pairing Required » est activé dans MakeCode.";
+    }
+    if (nom === "SecurityError") {
+      return "Accès Bluetooth refusé. Ouvrez la page en HTTPS (GitHub Pages) dans Bluefy.";
+    }
+    if (nom === "NetworkError") {
+      return "Liaison impossible. Éteignez puis rallumez le micro:bit (bouton reset), rapprochez-vous et réessayez.";
+    }
+    return "Connexion impossible (" + (nom || "erreur") + ") : " + texte;
+  }
+
+  // Connexion GATT avec quelques essais : le micro:bit refuse souvent le premier
+  async function connecterGatt() {
+    let derniere;
+    for (let essai = 1; essai <= 3; essai++) {
+      try {
+        setEtat(essai === 1 ? "Connexion…" : "Nouvel essai " + essai + "/3…", false);
+        const serveur = await device.gatt.connect();
+        await pause(400);                                   // laisse le micro:bit se stabiliser
+        const service = await serveur.getPrimaryService(UART_SERVICE);
+        return await service.getCharacteristic(UART_RX);
+      } catch (err) {
+        derniere = err;
+        try { if (device.gatt.connected) device.gatt.disconnect(); } catch (_) {}
+        await pause(800);
+      }
+    }
+    throw derniere;
+  }
+
   async function connecter() {
+    if (connexionEnCours) return;
+    connexionEnCours = true;
+    btn.disabled = true;
     msg.textContent = "";
+
     if (!navigator.bluetooth) {
       msg.textContent = "Web Bluetooth indisponible : ouvrez cette page dans Bluefy.";
+      connexionEnCours = false; btn.disabled = false;
       return;
     }
+
     try {
-      device = await navigator.bluetooth.requestDevice({
-        filters: [{ namePrefix: "BBC micro:bit" }],
-        optionalServices: [UART_SERVICE]
-      });
-      device.addEventListener("gattserverdisconnected", () => {
-        rx = null; setEtat("Déconnecté", false); $("connexion").textContent = "Connecter";
-      });
-      setEtat("Connexion…", false);
-      const serveur = await device.gatt.connect();
-      const service = await serveur.getPrimaryService(UART_SERVICE);
-      rx = await service.getCharacteristic(UART_RX);
+      // Si on a déjà une carte connue, on tente d'abord de la rejoindre sans refaire la liste
+      if (device) {
+        try {
+          rx = await connecterGatt();
+        } catch (_) {
+          device = null; rx = null;
+        }
+      }
+
+      // Sinon (ou si échec) : on affiche TOUS les appareils, sans filtre sur le nom
+      if (!rx) {
+        setEtat("Recherche…", false);
+        device = await navigator.bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: [UART_SERVICE]
+        });
+        device.addEventListener("gattserverdisconnected", auDeconnexion);
+        rx = await connecterGatt();
+      }
+
       setEtat("Connecté", true);
-      $("connexion").textContent = "Déconnecter";
+      btn.textContent = "Déconnecter";
       envoyer();
     } catch (err) {
+      rx = null;
       setEtat("Déconnecté", false);
-      msg.textContent = "Connexion impossible : " + err.message;
+      btn.textContent = "Connecter";
+      msg.textContent = expliquer(err);
+    } finally {
+      connexionEnCours = false;
+      btn.disabled = false;
     }
   }
 
-  function deconnecter() {
-    if (device && device.gatt.connected) {
-      vitesse = 0; direction = 0; envoyer().finally(() => device.gatt.disconnect());
-    }
+  async function deconnecter() {
+    vitesse = 0; direction = 0;
+    $("v-vitesse").textContent = 0; $("v-dir").textContent = 0;
+    placerAccel(0); placerBarre(0);
+    try { await envoyer(); } catch (_) {}
+    try { if (device && device.gatt.connected) device.gatt.disconnect(); } catch (_) {}
+    auDeconnexion();
   }
 
-  $("connexion").addEventListener("click", () => {
-    (device && device.gatt.connected) ? deconnecter() : connecter();
+  btn.addEventListener("click", () => {
+    estConnecte() ? deconnecter() : connecter();
   });
 
   // Trame texte, moins de 20 octets : "V:-100;D:-100\n"
@@ -198,10 +270,11 @@
     envoiEnCours = true;
     const d = $("inverse").checked ? -direction : direction;
     const trame = "V:" + vitesse + ";D:" + d + "\n";
+    const data = new TextEncoder().encode(trame);
     try {
-      await rx.writeValueWithoutResponse(new TextEncoder().encode(trame));
+      await rx.writeValueWithoutResponse(data);
     } catch (e) {
-      try { await rx.writeValue(new TextEncoder().encode(trame)); } catch (_) {}
+      try { await rx.writeValue(data); } catch (_) {}
     }
     envoiEnCours = false;
   }
