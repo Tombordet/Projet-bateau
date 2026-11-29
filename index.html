@@ -1,264 +1,214 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#06283d">
-<title>Gouvernail du bateau</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Pilotage bateau</title>
 <style>
+  :root {
+    --mer: #0e2a3b;
+    --mer-clair: #17435c;
+    --ecume: #e8f1f4;
+    --cyan: #3fc1c9;
+    --alerte: #ff6b3d;
+    --ok: #5bd48a;
+  }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html { background-color: #06283d; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--mer); color: var(--ecume);
+    font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+    overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none;
+  }
   body {
-    margin: 0; padding: 16px 16px 32px;
-    font-family: "Avenir Next", "Trebuchet MS", "Segoe UI", sans-serif;
-    background-color: #06283d; color: #e9f4f6;
-    -webkit-user-select: none; user-select: none; touch-action: manipulation;
+    display: flex; flex-direction: column; gap: 14px;
+    padding: max(14px, env(safe-area-inset-top)) 16px max(14px, env(safe-area-inset-bottom));
   }
-  main { width: 100%; max-width: 440px; margin: 0 auto; }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
-  h1 { font-size: 1.3rem; margin: 0; font-weight: 700; color: #e9f4f6; }
-  #etat { font-size: .85rem; color: #8fb4c4; }
-  #etat i { width: 10px; height: 10px; border-radius: 50%; background: #8fb4c4; display: inline-block; margin-right: 6px; }
-  #etat.ok i { background: #3ddc97; }
-  #etat.ko i { background: #ff5d5d; }
-
-  .scene {
-    border-radius: 28px; padding: 16px 0 8px; margin-bottom: 18px; text-align: center;
-    background-color: #0d4160; border: 1px solid rgba(233,244,246,.15);
-  }
-  .scene svg { width: 60%; max-width: 240px; height: auto; display: block; margin: 0 auto; overflow: visible; }
-  #gouvernail { transition: transform .12s ease-out; }
-  .valeur { font-size: 4rem; font-weight: 700; line-height: 1; margin-top: 6px; color: #e9f4f6; }
-  .valeur small { font-size: 1.6rem; color: #8fb4c4; font-weight: 400; }
-  #sens { color: #8fb4c4; font-size: .95rem; margin: 6px 0 8px; min-height: 1.2em; }
-
-  .reglage { margin-bottom: 18px; }
-  .bornes { display: flex; justify-content: space-between; font-size: .8rem; color: #8fb4c4; }
-  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; margin: 0; }
-  input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: rgba(233,244,246,.25); }
-  input[type=range]::-webkit-slider-thumb {
-    -webkit-appearance: none; width: 44px; height: 44px; margin-top: -17px; border-radius: 50%;
-    background: #ff6a3d; border: 5px solid #e9f4f6;
-  }
-  input[type=range]::-moz-range-track { height: 10px; border-radius: 5px; background: rgba(233,244,246,.25); }
-  input[type=range]::-moz-range-thumb { width: 34px; height: 34px; border-radius: 50%; background: #ff6a3d; border: 5px solid #e9f4f6; }
-
-  .boutons { display: flex; margin-bottom: 18px; }
-  .boutons button { flex: 1; margin-right: 10px; }
-  .boutons button:last-child { margin-right: 0; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  h1 { font-size: 1.1rem; margin: 0; font-weight: 700; }
+  #etat { font-size: .85rem; display: flex; align-items: center; gap: 6px; }
+  #etat::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--alerte); }
+  #etat.connecte::before { background: var(--ok); }
   button {
-    font-family: inherit; font-weight: 700; font-size: 1.15rem; color: #e9f4f6;
-    border: 1px solid rgba(233,244,246,.3); background-color: #0d4160;
-    border-radius: 18px; padding: 18px 12px; cursor: pointer;
+    font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 12px 16px;
+    background: var(--cyan); color: var(--mer); cursor: pointer;
   }
-  button:active { background-color: #1a5d85; }
-  #connexion { width: 100%; background-color: #ff6a3d; border-color: #ff6a3d; color: #1b0a03; font-size: 1.1rem; }
-  #connexion.connecte { background-color: transparent; color: #e9f4f6; border-color: rgba(233,244,246,.4); }
-  #message { min-height: 1.3em; text-align: center; font-size: .85rem; color: #8fb4c4; margin: 14px 0 0; }
+  button:focus-visible { outline: 3px solid var(--ecume); outline-offset: 2px; }
+  #stop { background: var(--alerte); color: #fff; font-size: 1.1rem; padding: 16px; }
+  .zone { flex: 1; display: grid; grid-template-columns: 110px 1fr; gap: 16px; min-height: 0; }
+  .bloc { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  .bloc > .titre { font-size: .9rem; display: flex; justify-content: space-between; }
+  .valeur { font-variant-numeric: tabular-nums; color: var(--cyan); }
+  .piste {
+    position: relative; background: var(--mer-clair); border-radius: 16px; flex: 1; min-height: 0;
+    touch-action: none;
+  }
+  .piste::after { content: ""; position: absolute; background: rgba(232,241,244,.25); }
+  #accel::after { left: 12px; right: 12px; top: 50%; height: 2px; }
+  #barre::after { top: 12px; bottom: 12px; left: 50%; width: 2px; }
+  .poignee {
+    position: absolute; width: 64px; height: 64px; border-radius: 50%;
+    background: var(--ecume); border: 6px solid var(--cyan); z-index: 1; pointer-events: none;
+  }
+  #barre-bloc .piste { flex: 0 0 110px; }
+  .droite { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .options { display: flex; flex-direction: column; gap: 10px; font-size: .9rem; }
+  .options label { display: flex; align-items: center; gap: 8px; }
+  input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--cyan); }
+  #msg { font-size: .8rem; color: var(--alerte); min-height: 1.2em; }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Gouvernail v16</h1>
-    <div id="etat"><i></i><span>Non connecté</span></div>
-  </header>
 
-  <section class="scene">
-    <svg viewBox="0 0 200 270">
-      <path d="M92 240 Q80 258 70 270 M108 240 Q120 258 130 270" stroke="rgba(233,244,246,.25)" stroke-width="3" fill="none" stroke-linecap="round"/>
-      <path d="M100 6 C150 50 156 130 148 200 Q146 232 100 236 Q54 232 52 200 C44 130 50 50 100 6 Z" fill="#e9f4f6"/>
-      <path d="M100 40 C128 76 132 130 126 196 Q124 214 100 216 Q76 214 74 196 C68 130 72 76 100 40 Z" fill="#0d4160"/>
-      <g id="gouvernail" style="transform-origin: 100px 236px;">
-        <rect x="95" y="232" width="10" height="34" rx="5" fill="#ff6a3d"/>
-      </g>
-    </svg>
-    <div class="valeur"><span id="angle">90</span><small>°</small></div>
-    <div id="sens">Tout droit</div>
-  </section>
+<header>
+  <h1>Pilotage bateau</h1>
+  <span id="etat">Déconnecté</span>
+  <button id="connexion">Connecter</button>
+</header>
 
-  <section class="reglage">
-    <input type="range" id="curseur" min="55" max="125" value="90">
-    <div class="bornes"><span>Bâbord 55°</span><span>Tribord 125°</span></div>
-  </section>
+<div class="zone">
+  <div class="bloc">
+    <div class="titre"><span>Vitesse</span><span class="valeur" id="v-vitesse">0</span></div>
+    <div class="piste" id="accel"><div class="poignee" id="p-accel"></div></div>
+  </div>
 
-  <section class="boutons">
-    <button id="moins">−5°</button>
-    <button id="centre">Centrer</button>
-    <button id="plus">+5°</button>
-  </section>
-
-  <button id="connexion">Connecter la micro:bit</button>
-  <p id="message"></p>
-</main>
+  <div class="droite">
+    <div class="bloc" id="barre-bloc">
+      <div class="titre"><span>Direction</span><span class="valeur" id="v-dir">0</span></div>
+      <div class="piste" id="barre"><div class="poignee" id="p-barre"></div></div>
+    </div>
+    <div class="options">
+      <label><input type="checkbox" id="maintien"> Maintenir la vitesse au relâchement</label>
+      <label><input type="checkbox" id="inverse"> Inverser la direction</label>
+    </div>
+    <div id="msg"></div>
+    <button id="stop">STOP</button>
+  </div>
+</div>
 
 <script>
-var ANGLE_MIN = 55, ANGLE_MAX = 125, ANGLE_CENTRE = 90, PAS = 5;
-var INVERSER_VISUEL = false; // mets true si le gouvernail dessiné tourne à l'envers
+(() => {
+  // UUID du service UART Bluetooth du micro:bit (Nordic UART)
+  const UART_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+  const UART_RX      = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; // écriture vers le micro:bit
 
-var UART_SERVICE = "6e400001-b5a0-f393-e0a9-e50e24dcca9e";
-var UART_RX      = "6e400002-b5a0-f393-e0a9-e50e24dcca9e"; // téléphone -> micro:bit
+  const $ = id => document.getElementById(id);
+  const etat = $("etat"), msg = $("msg");
+  let device = null, rx = null;
+  let vitesse = 0;     // -100 (arrière) .. 100 (avant)
+  let direction = 0;   // -100 (gauche) .. 100 (droite)
+  let envoiEnCours = false;
 
-function $(id) { return document.getElementById(id); }
-var curseur = $("curseur"), affAngle = $("angle"), sens = $("sens");
-var gouvernail = $("gouvernail"), etat = $("etat"), message = $("message"), btnConnexion = $("connexion");
+  const limite = (x, a, b) => Math.max(a, Math.min(b, x));
 
-var angle = ANGLE_CENTRE;
-var caractRX = null;
-var appareil = null;
-var envoiEnCours = false;
-var dernierEnvoye = null;
-
-function afficher(a) {
-  angle = a;
-  affAngle.textContent = a;
-  curseur.value = a;
-  var ecart = a - ANGLE_CENTRE;
-  gouvernail.style.transform = "rotate(" + (INVERSER_VISUEL ? ecart : -ecart) + "deg)";
-  if (ecart === 0) sens.textContent = "Tout droit";
-  else if (ecart > 0) sens.textContent = "Tribord (droite) +" + ecart + "°";
-  else sens.textContent = "Bâbord (gauche) " + ecart + "°";
-}
-
-function statut(texte, classe) {
-  etat.className = classe || "";
-  etat.getElementsByTagName("span")[0].textContent = texte;
-}
-
-async function envoyerDernier() {
-  if (envoiEnCours || !caractRX) return;
-  envoiEnCours = true;
-  try {
-    while (caractRX && dernierEnvoye !== angle) {
-      var aEnvoyer = angle;
-      var donnees = new TextEncoder().encode(aEnvoyer + "#");
-      try { await caractRX.writeValue(donnees); }
-      catch (e) { await caractRX.writeValueWithoutResponse(donnees); }
-      dernierEnvoye = aEnvoyer;
+  /* ---------- Contrôles tactiles ---------- */
+  function creerControle(piste, poignee, axe, onChange, auRelachement) {
+    let actif = false;
+    function placer(v) {
+      const r = piste.getBoundingClientRect();
+      const taille = 64;
+      if (axe === "y") {
+        const haut = (1 - (v + 100) / 200) * (r.height - taille);
+        poignee.style.left = (r.width - taille) / 2 + "px";
+        poignee.style.top = haut + "px";
+      } else {
+        const gauche = ((v + 100) / 200) * (r.width - taille);
+        poignee.style.top = (r.height - taille) / 2 + "px";
+        poignee.style.left = gauche + "px";
+      }
     }
-    message.textContent = "Envoyé : " + dernierEnvoye;
-  } catch (e) {
-    message.textContent = "Envoi impossible : " + e.message;
-  }
-  envoiEnCours = false;
-}
-
-function commander(a) {
-  a = Math.max(ANGLE_MIN, Math.min(ANGLE_MAX, Math.round(a)));
-  afficher(a);
-  if (!caractRX) { message.textContent = "Connecte d'abord la micro:bit."; return; }
-  envoyerDernier();
-}
-
-async function trouverUART(serveur) {
-  // Essaie plusieurs fois : la micro:bit peut mettre un instant à publier ses services
-  for (var essai = 0; essai < 3; essai++) {
-    try {
-      return await serveur.getPrimaryService(UART_SERVICE);
-    } catch (e1) {
-      try {
-        var tous = await serveur.getPrimaryServices();
-        for (var i = 0; i < tous.length; i++) {
-          if (tous[i].uuid.toLowerCase().indexOf("6e400001") === 0) return tous[i];
-        }
-      } catch (e2) {}
+    function lire(e) {
+      const r = piste.getBoundingClientRect();
+      const m = 32; // demi-poignée
+      let v;
+      if (axe === "y") v = (1 - (e.clientY - r.top - m) / (r.height - 2 * m)) * 200 - 100;
+      else v = ((e.clientX - r.left - m) / (r.width - 2 * m)) * 200 - 100;
+      v = Math.round(limite(v, -100, 100));
+      if (Math.abs(v) < 4) v = 0;           // petite zone morte au centre
+      onChange(v); placer(v);
     }
-    await new Promise(function (r) { setTimeout(r, 800); });
+    piste.addEventListener("pointerdown", e => { actif = true; piste.setPointerCapture(e.pointerId); lire(e); });
+    piste.addEventListener("pointermove", e => { if (actif) lire(e); });
+    const fin = () => { if (!actif) return; actif = false; const v = auRelachement(); if (v !== null) { onChange(v); placer(v); } };
+    piste.addEventListener("pointerup", fin);
+    piste.addEventListener("pointercancel", fin);
+    window.addEventListener("resize", () => placer(axe === "y" ? vitesse : direction));
+    placer(0);
+    return placer;
   }
-  throw new Error("service UART introuvable");
-}
 
-async function trouverRX(service) {
-  try {
-    return await service.getCharacteristic(UART_RX);
-  } catch (e1) {
-    var toutes = await service.getCharacteristics();
-    for (var i = 0; i < toutes.length; i++) {
-      if (toutes[i].uuid.toLowerCase().indexOf("6e400002") === 0) return toutes[i];
-    }
-    throw new Error("caractéristique d'écriture introuvable");
-  }
-}
+  const placerAccel = creerControle($("accel"), $("p-accel"), "y",
+    v => { vitesse = v; $("v-vitesse").textContent = v; },
+    () => $("maintien").checked ? null : 0);
 
-async function connecter() {
-  var etape = "démarrage";
-  if (!navigator.bluetooth) {
-    message.textContent = "Bluetooth indisponible : ouvre cette page dans l'application Bluefy.";
-    return;
-  }
-  try {
-    statut("Recherche…");
-    etape = "choix de l'appareil";
-    appareil = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [UART_SERVICE]
-    });
-    appareil.addEventListener("gattserverdisconnected", deconnecte);
-    statut("Connexion…");
+  const placerBarre = creerControle($("barre"), $("p-barre"), "x",
+    v => { direction = v; $("v-dir").textContent = v; },
+    () => 0); // la barre revient toujours au centre
 
-    etape = "connexion GATT";
-    var serveur = await appareil.gatt.connect();
-    await new Promise(function (r) { setTimeout(r, 1000); });
-
-    etape = "recherche du service UART";
-    var service = await trouverUART(serveur);
-
-    etape = "recherche de la caractéristique";
-    caractRX = await trouverRX(service);
-
-    dernierEnvoye = null;
-    statut("Connecté", "ok");
-    btnConnexion.textContent = "Déconnecter";
-    btnConnexion.className = "connecte";
-    message.textContent = "";
-    commander(angle);
-  } catch (e) {
-    caractRX = null;
-    statut("Non connecté", "ko");
-    var detail = (e && e.message) ? e.message : String(e);
-    var nom = (e && e.name) ? e.name + " - " : "";
-    if (e && e.name === "NotFoundError" && etape === "choix de l'appareil") {
-      message.textContent = "Aucun appareil choisi.";
-    } else {
-      message.textContent = "Échec à l'étape « " + etape + " » : " + nom + detail;
-    }
-  }
-}
-
-function deconnecte() {
-  caractRX = null;
-  statut("Déconnecté", "ko");
-  btnConnexion.textContent = "Connecter la micro:bit";
-  btnConnexion.className = "";
-}
-
-btnConnexion.addEventListener("click", function () {
-  if (appareil && appareil.gatt.connected) appareil.gatt.disconnect();
-  else connecter();
-});
-
-curseur.addEventListener("input", function () { commander(parseInt(curseur.value, 10)); });
-$("centre").addEventListener("click", function () { commander(ANGLE_CENTRE); });
-
-// Les boutons ±5° se répètent tant qu'on les maintient appuyés
-function boutonRepete(id, delta) {
-  var b = $(id), attente = null, boucle = null;
-  function arreter() { clearTimeout(attente); clearInterval(boucle); }
-  b.addEventListener("pointerdown", function (e) {
-    e.preventDefault();
-    commander(angle + delta);
-    arreter();
-    attente = setTimeout(function () {
-      boucle = setInterval(function () { commander(angle + delta); }, 120);
-    }, 350);
+  $("stop").addEventListener("click", () => {
+    vitesse = 0; direction = 0;
+    $("v-vitesse").textContent = 0; $("v-dir").textContent = 0;
+    placerAccel(0); placerBarre(0);
+    envoyer();
   });
-  ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { b.addEventListener(ev, arreter); });
-  b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
-}
-boutonRepete("plus", PAS);
-boutonRepete("moins", -PAS);
 
-afficher(ANGLE_CENTRE);
+  /* ---------- Bluetooth ---------- */
+  function setEtat(texte, ok) { etat.textContent = texte; etat.classList.toggle("connecte", !!ok); }
+
+  async function connecter() {
+    msg.textContent = "";
+    if (!navigator.bluetooth) {
+      msg.textContent = "Web Bluetooth indisponible : ouvrez cette page dans Bluefy.";
+      return;
+    }
+    try {
+      device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: "BBC micro:bit" }],
+        optionalServices: [UART_SERVICE]
+      });
+      device.addEventListener("gattserverdisconnected", () => {
+        rx = null; setEtat("Déconnecté", false); $("connexion").textContent = "Connecter";
+      });
+      setEtat("Connexion…", false);
+      const serveur = await device.gatt.connect();
+      const service = await serveur.getPrimaryService(UART_SERVICE);
+      rx = await service.getCharacteristic(UART_RX);
+      setEtat("Connecté", true);
+      $("connexion").textContent = "Déconnecter";
+      envoyer();
+    } catch (err) {
+      setEtat("Déconnecté", false);
+      msg.textContent = "Connexion impossible : " + err.message;
+    }
+  }
+
+  function deconnecter() {
+    if (device && device.gatt.connected) {
+      vitesse = 0; direction = 0; envoyer().finally(() => device.gatt.disconnect());
+    }
+  }
+
+  $("connexion").addEventListener("click", () => {
+    (device && device.gatt.connected) ? deconnecter() : connecter();
+  });
+
+  // Trame texte, moins de 20 octets : "V:-100;D:-100\n"
+  async function envoyer() {
+    if (!rx || envoiEnCours) return;
+    envoiEnCours = true;
+    const d = $("inverse").checked ? -direction : direction;
+    const trame = "V:" + vitesse + ";D:" + d + "\n";
+    try {
+      await rx.writeValueWithoutResponse(new TextEncoder().encode(trame));
+    } catch (e) {
+      try { await rx.writeValue(new TextEncoder().encode(trame)); } catch (_) {}
+    }
+    envoiEnCours = false;
+  }
+
+  // Envoi régulier (10 fois par seconde) : sert aussi de signal "je suis toujours là"
+  setInterval(envoyer, 100);
+})();
 </script>
 </body>
 </html>
